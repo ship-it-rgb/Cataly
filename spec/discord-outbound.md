@@ -404,9 +404,11 @@ Totals: KEEP 12, SIMPLIFY 8, MERGE 4, DROP 4.
     interactions (the application has no interactions endpoint URL); otherwise text-only.
 69. A press is accepted only if it is a component interaction for this application, on this question
     message in this channel, with a known button ID, by the owner, who is not a bot. The daemon
-    acknowledges an accepted press with a deferred update within 2.5 s; the answer counts only if
-    that acknowledgement succeeded. Anyone else gets an ephemeral refusal. While one accepted press
-    is being acknowledged, further presses are ignored.
+    acknowledges an accepted press with a deferred update at once; the answer counts only if
+    Discord confirmed that acknowledgement (it refuses one that arrives after its 3 s window), and
+    the daemon waits up to 10 s for that answer. A press that does not count gets a reply to the
+    question saying so; the question stays open. Anyone else gets an ephemeral refusal. While one
+    accepted press is being acknowledged, further presses are ignored.
 70. Text answers: the owner replies (Discord reply) to the question message with a value or a JSON map
     of field name to value. If the form accepts plain text, an ordinary owner message in the same
     channel also counts, but only if exactly one such question is open in that channel and the
@@ -450,7 +452,9 @@ Totals: KEEP 12, SIMPLIFY 8, MERGE 4, DROP 4.
     (danger style). Button IDs carry a stamp derived from bot, message and request IDs.
 82. A press counts only if all rule-69 checks pass and the stamp matches. An accepted press is
     acknowledged by updating the message to remove the buttons; any other press gets an ephemeral
-    refusal. Interaction callbacks use the interaction token and have a 2.5 s budget.
+    refusal. Interaction callbacks use the interaction token; one that answers a press waits up to
+    10 s for Discord's answer (rule 69), one that shares the budget with preparation begun on
+    arrival has 2.5 s.
 83. If the card cannot be posted, the request is denied (fail closed) and the run is cancelled.
     If approval buttons cannot reach the daemon (the application has an interactions endpoint URL),
     deny before posting: approvals have no text-answer fallback. When the run ends for any reason,

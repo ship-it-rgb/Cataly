@@ -59,6 +59,10 @@ pub(crate) const DONE: &str = "%E2%9C%85";
 
 /// A callback's share of Discord's three-second interaction window.
 const CALLBACK_BUDGET: Duration = Duration::from_millis(2_500);
+/// How long an acknowledgement waits for Discord's answer. Discord refuses one that reached it
+/// after its three-second window (10062, unknown interaction), so its answer, not a local clock,
+/// says whether the acknowledgement took effect (DISC-OUT req. 69, 82).
+const CALLBACK_VERDICT: Duration = Duration::from_secs(10);
 
 /// A Discord ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -1213,14 +1217,16 @@ impl Rest {
         .map(drop)
     }
 
-    /// Answers an interaction with its own token, within 2.5 s (DISC-OUT req. 69, 82).
+    /// Answers an interaction with its own token and waits for Discord's verdict (DISC-OUT req. 69,
+    /// 82). A slow connection can take most of Discord's window before the request arrives; a
+    /// local cut-off at that point would call a press failed that Discord accepted.
     pub(crate) async fn callback(
         &self,
         id: &str,
         token: &str,
         body: Value,
     ) -> Result<(), RestError> {
-        self.callback_until(id, token, body, Instant::now() + CALLBACK_BUDGET)
+        self.callback_until(id, token, body, Instant::now() + CALLBACK_VERDICT)
             .await
     }
 
@@ -1247,7 +1253,7 @@ impl Rest {
             Err(_) => Err(RestError {
                 status: None,
                 code: None,
-                why: "no answer within 2.5 s".into(),
+                why: "no answer in time".into(),
                 uncertain: true,
             }),
         }

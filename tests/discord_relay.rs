@@ -4128,6 +4128,12 @@ fn a_failed_omp_ask_acknowledgement_keeps_the_form_open() {
     fake.script_callbacks(&[500]);
     fake.press(OWNER, CH, id, &button(&card, 0));
     assert_eq!(callbacks(&fake, 1)[0].body["type"], 6);
+    // The owner hears that the press did not count, in reply to the card.
+    fake.wait(WAIT, |f| {
+        f.bot_messages(CH)
+            .into_iter()
+            .find(|m| m["message_reference"]["message_id"] == id)
+    });
     // The callback being seen on the wire does not mean the hub has processed the failure.
     // Presses while that choice is still in flight are ignored, so try the owner's second choice
     // until it is acknowledged. A press after the accepted choice may get a closed-card refusal.
@@ -4154,6 +4160,40 @@ fn a_failed_omp_ask_acknowledgement_keeps_the_form_open() {
     let response: Value = serde_json::from_str(responses.trim()).unwrap();
     assert_eq!(response["data"]["color"], "Blue");
     assert_eq!(acknowledgements(), 2, "no callback retry");
+    assert!(hub.stop().success());
+}
+
+/// Discord's answer, not a local clock, decides whether a press counted: an acknowledgement Discord
+/// took but answered after 2.5 s, as over a slow connection, still settles the OMP ask.
+#[test]
+fn a_slowly_answered_omp_ask_acknowledgement_still_counts() {
+    let fake = FakeDiscord::start();
+    let mut hub = relay_hub(&fake, &["ask"], "");
+    hub.start();
+    ready(&hub);
+    let source = 800_000_000_000_000_452;
+    fake.say(FakeDiscord::message(CH, source, OWNER, "please ASK me"));
+    let card = question(&fake);
+    let id = card["id"].as_str().unwrap();
+    let release = fake.press_held(OWNER, CH, id, &button(&card, 1));
+    assert_eq!(callbacks(&fake, 1)[0].body["type"], 6);
+    // The delay is the behaviour under test: Discord's answer arrives after the old 2.5 s cut.
+    std::thread::sleep(Duration::from_secs(3));
+    let _ = release.send(());
+    let reference = source.to_string();
+    fake.wait(WAIT, |f| {
+        f.bot_messages(CH).into_iter().find(|m| {
+            m["message_reference"]["message_id"] == reference && m["content"] == "picked Blue"
+        })
+    });
+    assert!(
+        !fake
+            .bot_messages(CH)
+            .iter()
+            .any(|m| m["message_reference"]["message_id"] == id),
+        "a confirmed press gets no notice"
+    );
+    assert_eq!(callbacks(&fake, 1).len(), 1, "one acknowledgement");
     assert!(hub.stop().success());
 }
 

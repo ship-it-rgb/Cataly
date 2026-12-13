@@ -1347,9 +1347,11 @@ impl<T: Runtime> Intake<T> {
             json!({"type": 6})
         };
         if let Err(e) = self.rest.callback(&press.id, &press.token, ack).await {
-            // The answer counts only after a successful acknowledgement.
+            // The answer counts only after a successful acknowledgement. The owner may have seen
+            // the press go through, so say that it did not count and the question is still open.
             log::info("press not acknowledged", &[("error", &e)]);
-            return self.cards.reopen(&card.dialog);
+            self.cards.reopen(&card.dialog);
+            return self.unconfirmed(&card, &press).await;
         }
         if let Kind::Proof { key, id } = &card.kind {
             self.submit_proof(&card, key, id, index == 0, &press).await;
@@ -1522,6 +1524,26 @@ impl<T: Runtime> Intake<T> {
     }
 
     /// Replies to the owner's message about a typed answer (not taken, or one part taken).
+    /// Tells the owner, in reply to the card, that a press did not count and the card is open.
+    async fn unconfirmed(&self, card: &Card, press: &Press) {
+        let seed = format!("unconfirmed:{}:{}", self.bot, press.id);
+        if let crate::relay::PartOutcome::Rejected(e)
+        | crate::relay::PartOutcome::Closed(e)
+        | crate::relay::PartOutcome::Uncertain(e) = self
+            .rest
+            .reply_part(
+                card.channel,
+                Some(card.message),
+                typed::words(self.language).unconfirmed,
+                &nonce(&seed, 0),
+                &[],
+            )
+            .await
+        {
+            log::info("unconfirmed press notice not posted", &[("error", &e)]);
+        }
+    }
+
     async fn correct(&self, card: &Card, row: &QueueRow, text: &str) {
         let seed = format!("correction:{}:{}", self.bot, row.message);
         if let crate::relay::PartOutcome::Rejected(e)
