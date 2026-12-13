@@ -1482,6 +1482,14 @@ fn callback(s: &mut State, id: &str, token: &str, body: &Value) -> Response<Full
                         *message = next;
                     }
                     interaction.original = Some(interaction.source.clone());
+                } else if body["type"] == 7
+                    && let Some(message) = s
+                        .history
+                        .get_mut(&interaction.channel)
+                        .and_then(|l| l.iter_mut().find(|m| m["id"] == interaction.source))
+                {
+                    // As on Discord, an update answering a press on a channel message edits it.
+                    *message = patched_message(message, data);
                 }
             }
             _ => {}

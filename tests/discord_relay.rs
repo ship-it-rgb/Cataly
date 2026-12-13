@@ -4002,7 +4002,8 @@ fn a_remote_approval_press_reaches_omp_once() {
     // Press as soon as the buttons are visible, without waiting for the edit response.
     fake.press(OWNER, CH, id, &button(&card, 0));
     let ack = fake.wait(WAIT, |f| f.calls("POST", "/callback").into_iter().next());
-    assert_eq!(ack.body["type"], 7, "press was not accepted: {}", ack.body);
+    // A deferred update: the buttons stay until the confirmed press closes the card.
+    assert_eq!(ack.body["type"], 6, "press was not accepted: {}", ack.body);
     edit_response.send(()).unwrap();
     // The press answers the dialog; the turn it held then ends and its answer replies to the request.
     fake.wait(WAIT, |f| {
@@ -4029,6 +4030,63 @@ fn a_remote_approval_press_reaches_omp_once() {
     let late = fake.wait(WAIT, |f| f.calls("POST", "/callback").into_iter().nth(1));
     assert_eq!(late.body["type"], 4, "a second press is refused");
     assert_eq!(responses(), vec![approved], "OMP got the approval once");
+    assert!(hub.stop().success());
+}
+
+/// An approval press whose acknowledgement Discord applied but whose answer never came back does
+/// not count and leaves the buttons on the card, so the owner's next press approves.
+#[test]
+fn an_approval_press_with_a_lost_acknowledgement_answer_can_be_made_again() {
+    let fake = FakeDiscord::start();
+    let mut hub = relay_hub(&fake, &["approve"], "remote_approvals = true\n");
+    hub.start();
+    ready(&hub);
+    fake.say(FakeDiscord::message(
+        CH,
+        800_000_000_000_000_434,
+        OWNER,
+        "please APPROVE this",
+    ));
+    let card = question(&fake);
+    let id = card["id"].as_str().unwrap().to_string();
+    let responses = || {
+        std::fs::read_to_string(hub.root.join("bin/omp-data/responses"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    // Discord takes the acknowledgement on arrival; its answer is held until the hub gives up.
+    let lost = fake.press_held(OWNER, CH, &id, &button(&card, 0));
+    fake.wait(WAIT, |f| {
+        f.bot_messages(CH)
+            .into_iter()
+            .find(|m| m["message_reference"]["message_id"] == id.as_str())
+    });
+    drop(lost);
+    let live = fake
+        .bot_messages(CH)
+        .into_iter()
+        .find(|m| m["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(
+        live["components"], card["components"],
+        "the buttons are still there to press again"
+    );
+    assert_eq!(
+        responses(),
+        Vec::<Value>::new(),
+        "the lost press did not count"
+    );
+    fake.press(OWNER, CH, &id, &button(&card, 0));
+    let approved =
+        json!({ "type": "extension_ui_response", "id": "approval-1", "value": "Approve Once" });
+    hub.until(WAIT, || (responses() == [approved.clone()]).then_some(()));
+    fake.wait(WAIT, |f| {
+        f.bot_messages(CH)
+            .into_iter()
+            .find(|m| m["id"] == id.as_str() && m["components"] == json!([]))
+    });
     assert!(hub.stop().success());
 }
 

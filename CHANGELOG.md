@@ -8,7 +8,8 @@
   acknowledgement, however slowly the answer comes back. Previously, Cataly stopped waiting after
   2.5 s: on a connection where one request takes that long, a press Discord had accepted was
   dropped silently and the lead kept waiting on a question the owner had answered. A press that
-  does not count now gets a reply saying so, and the question stays open.
+  does not count now gets a reply saying so, and the question stays open. An approval keeps its
+  buttons until Discord has confirmed the press, so the owner can press again.
 
 ## 0.2.17 (2026-12-13)
 

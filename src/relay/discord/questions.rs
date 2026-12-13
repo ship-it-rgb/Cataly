@@ -1341,11 +1341,9 @@ impl<T: Runtime> Intake<T> {
         } else {
             format!("{}\n\nAnswered by Master: {}", card.body, neutral(&label))
         };
-        let ack = if card.kind == Kind::Approval {
-            json!({"type": 7, "data": {"content": done, "components": []}})
-        } else {
-            json!({"type": 6})
-        };
+        // A deferred update leaves the buttons in place: only the closing edit after a confirmed
+        // acknowledgement removes them, so a press that did not count can be made again.
+        let ack = json!({"type": 6});
         if let Err(e) = self.rest.callback(&press.id, &press.token, ack).await {
             // The answer counts only after a successful acknowledgement. The owner may have seen
             // the press go through, so say that it did not count and the question is still open.

@@ -451,8 +451,9 @@ Totals: KEEP 12, SIMPLIFY 8, MERGE 4, DROP 4.
     owner message with a short description and two buttons, approve (success style) and deny
     (danger style). Button IDs carry a stamp derived from bot, message and request IDs.
 82. A press counts only if all rule-69 checks pass and the stamp matches. An accepted press is
-    acknowledged by updating the message to remove the buttons; any other press gets an ephemeral
-    refusal. Interaction callbacks use the interaction token; one that answers a press waits up to
+    acknowledged with a deferred update that leaves the buttons in place; once Discord confirmed
+    it, the closing edit (rule 75) removes them and shows the result, so a press that did not count
+    can be made again. Any other press gets an ephemeral refusal. Interaction callbacks use the interaction token; one that answers a press waits up to
     10 s for Discord's answer (rule 69), one that shares the budget with preparation begun on
     arrival has 2.5 s.
 83. If the card cannot be posted, the request is denied (fail closed) and the run is cancelled.
